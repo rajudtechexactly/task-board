@@ -1,10 +1,6 @@
-"""Central role/permission helpers.
+"""Small questions about the role of a user.
 
-Role hierarchy (highest to lowest):
-    super_admin  >  admin  >  member
-
-Super admins have every admin capability plus user management
-(promoting/demoting other users).
+The roles, from highest to lowest:  super_admin > admin > member
 """
 from app.models.user import User, UserRole
 
@@ -14,5 +10,5 @@ def is_super_admin(user: User) -> bool:
 
 
 def is_admin(user: User) -> bool:
-    """True for admins and super admins (super admin is a superset of admin)."""
-    return user.role in (UserRole.ADMIN, UserRole.SUPER_ADMIN)
+    """A super admin can do everything an admin can, so both return True."""
+    return user.role == UserRole.ADMIN or user.role == UserRole.SUPER_ADMIN

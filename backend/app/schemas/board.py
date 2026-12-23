@@ -1,21 +1,18 @@
-from typing import List
+from pydantic import BaseModel
 
-from pydantic import BaseModel, ConfigDict
-
+from app.models.task import TaskStatus
 from app.schemas.task import TaskOut
 
 
 class BoardColumn(BaseModel):
     id: int
     name: str
-    status: str
+    status: TaskStatus
     position: int
-    tasks: List[TaskOut] = []
+    tasks: list[TaskOut]
 
 
 class BoardOut(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     project_id: int
     project_name: str
-    columns: List[BoardColumn] = []
+    columns: list[BoardColumn]

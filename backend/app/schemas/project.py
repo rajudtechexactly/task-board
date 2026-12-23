@@ -1,34 +1,31 @@
 from datetime import datetime
-from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
 
+from app.schemas.common import OutSchema, Page
 from app.schemas.user import UserBrief
 
 
-class ProjectBase(BaseModel):
-    name: str = Field(..., min_length=1, max_length=255)
-    description: Optional[str] = Field(None, max_length=5000)
-
-
-class ProjectCreate(ProjectBase):
-    pass
+class ProjectCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    description: str | None = Field(None, max_length=5000)
 
 
 class ProjectUpdate(BaseModel):
-    name: Optional[str] = Field(None, min_length=1, max_length=255)
-    description: Optional[str] = Field(None, max_length=5000)
+    # Everything is optional: the user sends only what they want to change.
+    name: str | None = Field(None, min_length=1, max_length=255)
+    description: str | None = Field(None, max_length=5000)
 
 
-class ProjectOut(ProjectBase):
-    model_config = ConfigDict(from_attributes=True)
-
+class ProjectOut(OutSchema):
     id: int
+    name: str
+    description: str | None = None
     created_by: int
-    creator: Optional[UserBrief] = None
+    creator: UserBrief | None = None
     created_at: datetime
     updated_at: datetime
 
 
-class ProjectWithStats(ProjectOut):
-    task_count: int = 0
+class ProjectPage(Page):
+    items: list[ProjectOut]

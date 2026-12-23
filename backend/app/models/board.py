@@ -1,17 +1,20 @@
-from sqlalchemy import ForeignKey, Integer, String
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import Column, ForeignKey, Integer, String
 
 from app.database.base import Base
 
 
 class Board(Base):
+    """One column of the kanban board: Todo, In Progress or Done."""
+
     __tablename__ = "boards"
 
-    id: Mapped[int] = mapped_column(primary_key=True, index=True)
-    project_id: Mapped[int] = mapped_column(
-        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(
+        Integer,
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
-    name: Mapped[str] = mapped_column(String(100), nullable=False)
-    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
-
-    project: Mapped["Project"] = relationship(back_populates="boards")
+    name = Column(String(100), nullable=False)
+    # Order of the columns. 0 = the first one on the left.
+    position = Column(Integer, default=0, nullable=False)

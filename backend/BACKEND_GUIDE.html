@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>TaskBoard Backend Guide</title>
+<style>
+:root{--bg:#f7f9fb;--panel:#fff;--ink:#17212e;--soft:#526072;--line:#d9e0e8;--code:#eef2f6;
+--route:#1f5fc4;--service:#a65a00;--repo:#17765a;--db:#7443b0;--web:#4d5b6b;--ok:#17765a;--bad:#b3261e;
+--kw:#8a2d9c;--str:#17765a;--com:#66727f;--num:#a65a00;--mono:"Cascadia Code",Consolas,Menlo,monospace;color-scheme:light}
+:root[data-theme=dark]{--bg:#10161d;--panel:#18212b;--ink:#e4eaf1;--soft:#a0aebd;--line:#2d3a48;--code:#0c1218;
+--route:#7fb0ff;--service:#f0ac55;--repo:#5fcaa4;--db:#c39bf2;--web:#a9b7c6;--ok:#5fcaa4;--bad:#ff8f86;
+--kw:#d79be6;--str:#7ed0ae;--com:#8b99a8;--num:#f0ac55;color-scheme:dark}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 "Segoe UI",system-ui,-apple-system,sans-serif}
+[hidden]:not([hidden=until-found]){display:none!important}
+a{color:var(--route)}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--route);outline-offset:2px}
+.skip{position:absolute;left:-999px}.skip:focus{left:12px;top:12px;background:var(--panel);padding:8px 12px;z-index:9}
+.shell{display:grid;grid-template-columns:270px minmax(0,1fr)}
+.side{position:sticky;top:0;height:100vh;overflow:auto;padding:28px 18px;border-right:1px solid var(--line);background:var(--panel)}
+.brand{font-weight:700;font-size:18px;margin:0 8px 14px}
+.side ol{list-style:none;margin:0;padding:0;counter-reset:n}
+.side li{counter-increment:n}
+.side li a{display:flex;gap:10px;padding:6px 8px;border-radius:6px;color:var(--soft);text-decoration:none;font-size:15px;line-height:1.4}
+.side li a::before{content:counter(n);min-width:18px;text-align:right;font-variant-numeric:tabular-nums}
+.side li a:hover{background:var(--code);color:var(--ink)}
+.side li a[aria-current]{background:var(--code);color:var(--ink);font-weight:600}
+.side li a.read::after{content:"✓";margin-left:auto;color:var(--ok);font-weight:700}
+.progress{margin:18px 8px;font-size:14px;color:var(--soft)}
+progress{display:block;width:100%;height:8px;margin-top:6px;accent-color:var(--repo)}
+.plain{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:7px 13px;font-size:15px}
+.plain:hover:not(:disabled){border-color:var(--soft)}
+.plain:disabled{opacity:.45;cursor:default}
+.side .plain{margin:0 8px}
+main{padding:56px 48px 120px;max-width:980px}
+h1{font-size:42px;line-height:1.15;letter-spacing:-.02em;margin:0 0 14px;text-wrap:balance}
+h2{font-size:29px;line-height:1.25;letter-spacing:-.01em;margin:0 0 14px;text-wrap:balance}
+h3{font-size:20px;line-height:1.35;margin:34px 0 8px}
+p,ul.text,ol.text,dl{max-width:68ch}
+p{margin:0 0 16px}
+.lead{font-size:20px;color:var(--soft)}
+section{padding:52px 0 40px;border-bottom:1px solid var(--line)}
+code{font-family:var(--mono);font-size:.86em;background:var(--code);padding:2px 5px;border-radius:4px;overflow-wrap:anywhere}
+.code{margin:16px 0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--code);position:relative}
+.code figcaption{font:13px/1.4 var(--mono);color:var(--soft);padding:8px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+.code pre{margin:0;padding:14px;overflow-x:auto;font:14px/1.6 var(--mono);tab-size:4}
+.code code{background:none;padding:0;font-size:inherit;overflow-wrap:normal}
+.code.sh pre{padding-right:90px}
+.copy{position:absolute;right:8px;top:8px;font-size:13px;padding:3px 10px}
+.k{color:var(--kw)}.s{color:var(--str)}.c{color:var(--com)}.n{color:var(--num)}
+.scroll{overflow-x:auto;margin:16px 0}
+table{border-collapse:collapse;width:100%;font-size:15.5px;line-height:1.5}
+th,td{text-align:left;vertical-align:top;padding:9px 14px 9px 0;border-bottom:1px solid var(--line)}
+th{font-size:14px;color:var(--soft);font-weight:600}
+td code{white-space:nowrap}
+.widget{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px;margin:24px 0}
+.widget>h3:first-child{margin-top:0}
+.row{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:end;margin:0 0 16px}
+label.f{display:grid;gap:4px;font-size:14px;color:var(--soft)}
+select,input[type=number],input[type=search]{border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:6px;padding:7px 10px;font-size:16px;max-width:100%}
+input[type=number]{width:110px}
+.seg{display:flex;flex-wrap:wrap;gap:8px}
+.seg button[aria-pressed=true],.seg button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+/* layer colours mean the same thing everywhere */
+.L-web{--c:var(--web)}.L-api{--c:var(--web)}.L-route{--c:var(--route)}.L-service{--c:var(--service)}.L-repo{--c:var(--repo)}.L-db{--c:var(--db)}
+.stack{display:grid;gap:8px;margin:20px 0}
+.stack button{display:grid;grid-template-columns:150px 1fr;gap:4px 16px;text-align:left;width:100%;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:12px 16px}
+.stack button b{color:var(--c)}
+.stack button[aria-expanded=true]{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c)}
+.stack .more{padding:4px 16px 10px}
+.lanes{list-style:none;display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:4px 0 20px;padding:0}
+.lanes li{border:1px solid var(--line);border-radius:7px;padding:9px 6px;text-align:center;font-size:14px;color:var(--soft);transition:background .2s,color .2s}
+.lanes li.on{background:var(--c);border-color:var(--c);color:var(--panel);font-weight:700}
+.js .step:not(.show){display:none}
+.step h4{margin:0 0 6px;font-size:19px}
+.step{min-height:0}
+.fail{border:1px solid var(--bad);border-radius:8px;padding:12px 16px;margin:14px 0}
+.fail b{color:var(--bad)}
+.js .fail:not(.show){display:none}
+.nav{display:flex;align-items:center;gap:12px;margin-top:18px}
+.nav span{color:var(--soft);font-size:15px;font-variant-numeric:tabular-nums}
+.explore{display:grid;grid-template-columns:250px minmax(0,1fr);gap:26px}
+.tree{display:flex;flex-direction:column;gap:2px}
+.tree button{text-align:left;border:0;background:none;border-radius:6px;padding:6px 10px;font:14.5px/1.5 var(--mono)}
+.tree button:hover{background:var(--code)}
+.tree button[aria-selected=true]{background:var(--code);font-weight:700;color:var(--c,var(--ink))}
+.tree .in{padding-left:28px}
+.panel h3{margin-top:0;color:var(--c,var(--ink))}
+dt{font-weight:700;margin-top:10px}dd{margin:0}
+.verdict{border-radius:8px;padding:14px 18px;border:1px solid var(--line);margin:4px 0 0}
+.verdict b{display:block;font-size:20px}
+.verdict.yes{border-color:var(--ok)}.verdict.yes b{color:var(--ok)}
+.verdict.no{border-color:var(--bad)}.verdict.no b{color:var(--bad)}
+.token{font:15px/1.7 var(--mono);overflow-wrap:anywhere;background:var(--code);border-radius:8px;padding:14px;margin:0 0 14px;max-width:none}
+.quiz{border:1px solid var(--line);border-radius:10px;padding:18px 22px;margin:28px 0 0;background:var(--panel);min-width:0}
+.quiz legend{font-weight:700;padding:0 8px;margin-left:-8px}
+.quiz button{display:block;width:100%;text-align:left;margin:8px 0}
+.quiz button.right{border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
+.quiz button.wrong{border-color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
+.quiz .say{margin:12px 0 0}
+.done{margin-top:28px}
+.done label,.ex label{display:inline-flex;gap:10px;align-items:center;cursor:pointer}
+input[type=checkbox]{width:19px;height:19px;accent-color:var(--repo);flex:none}
+.ex{list-style:none;padding:0;margin:20px 0}
+.ex>li{border-bottom:1px solid var(--line);padding:16px 0}
+.ex label{font-weight:700}
+.ex p{margin:6px 0 6px 29px}.ex details{margin-left:29px}
+summary{cursor:pointer;color:var(--route)}
+details p{margin:8px 0}
+.erd{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0}
+.erd button{text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:12px 14px}
+.erd button b{display:block;font-family:var(--mono);font-size:15px}
+.erd button span{font-size:14px;color:var(--soft)}
+.erd button[aria-selected=true]{border-color:var(--db);box-shadow:inset 0 0 0 1px var(--db)}
+.erd button.gone{border-color:var(--bad);text-decoration:line-through;opacity:.7}
+.m{font:600 13px var(--mono)}
+label.f,.row>*,.stack>*,.stack .more,.erd>*{min-width:0}
+.stack{grid-template-columns:minmax(0,1fr)}
+legend,.plain{max-width:100%}
+@media(max-width:900px){
+label.f{max-width:100%}label.f select{width:100%}
+.shell{display:block}.side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:18px 16px}
+.side nav{max-height:230px;overflow:auto}
+main{padding:30px 18px 80px}h1{font-size:33px}h2{font-size:25px}
+.explore{grid-template-columns:minmax(0,1fr)}.lanes{grid-template-columns:repeat(3,1fr)}
+.stack button{grid-template-columns:1fr}.erd{grid-template-columns:1fr 1fr}.widget{padding:16px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}html{scroll-behavior:auto}}
+@media print{.side,.nav,.copy,.done{display:none}.shell{display:block}}
+</style>
+<script>(()=>{const r=document.documentElement;r.classList.add("js");let t=null;try{t=localStorage.getItem("tb-guide-theme")}catch{}r.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")})()</script></head>
+<body><a class="skip" href="#backend">Skip to the guide</a><div class="shell"><aside class="side"><p class="brand">TaskBoard Backend Guide</p><nav aria-label="Parts of the guide"><ol><li><a href="#backend">What is a backend?</a></li><li><a href="#tools">The tools we use</a></li><li><a href="#layers">The big idea: layers</a></li><li><a href="#python">Python you need to know first</a></li><li><a href="#journey">The journey of one request</a></li><li><a href="#folders">Every folder explained</a></li><li><a href="#login">How login works</a></li><li><a href="#database">The database tables</a></li><li><a href="#permissions">Who is allowed to do what</a></li><li><a href="#urls">All the URLs</a></li><li><a href="#errors">Error numbers</a></li><li><a href="#run">Run it and try it</a></li><li><a href="#exercises">Small exercises</a></li></ol></nav><div class="progress"><span id="bar-text"></span><progress id="bar" value="0" max="1" aria-labelledby="bar-text"></progress></div><button class="plain" id="theme">Use dark colours</button></aside>
+<main><header><h1>Understand your backend, one step at a time</h1><p class="lead">For each part, this guide answers three questions: what is it, why do we use it, and what happens behind the scenes? Click things and try them. Nothing here can change your project.</p></header>
+<section id="backend"><h2>What is a backend?</h2>
+<p>The <b>frontend</b> (React) is what the user sees in the browser. The <b>backend</b> is a program that waits for requests, checks them, and reads or saves data in the <b>database</b>.</p>
+<figure class="code text"><pre tabindex="0"><code>Browser (React)  -- request --&gt;  Backend (FastAPI)  -- SQL --&gt;  Database (PostgreSQL)
+                 &lt;-- JSON ----                      &lt;-- rows --</code></pre></figure>
+<p><b>Why not let the browser talk to the database directly?</b> Because anybody can change what their browser sends. The backend is the only place where we can safely check “who are you?” and “are you allowed to do this?”.</p>
+<p>The list of URLs a backend offers is called an <b>API</b>. The data travels as <b>JSON</b>, which is text that looks like a Python dictionary: <code>{"title": "Fix login"}</code>.</p>
+<p>A request also has a <b>method</b>, which says what you want to do:</p>
+<div class="scroll"><table><tr><th>Method</th><th>Meaning</th><th>Example</th></tr>
+<tr><td><code>GET</code></td><td>read</td><td>show my projects</td></tr><tr><td><code>POST</code></td><td>create</td><td>add a new task</td></tr>
+<tr><td><code>PUT</code></td><td>change</td><td>rename a task</td></tr><tr><td><code>DELETE</code></td><td>remove</td><td>delete a comment</td></tr></table></div>
+<fieldset class="quiz"><legend>Check yourself: why must the backend check permissions if the frontend already hides the delete button?</legend>
+<button class="plain" data-say="Speed is not the reason. Think about who controls the browser.">Because the backend is faster</button>
+<button class="plain" data-ok data-say="Right. Hiding a button stops nobody. A person can send the request without your frontend.">Because anybody can send a request without using the frontend</button>
+<button class="plain" data-say="React can hide a button easily. But hiding it does not protect the data.">Because React can not hide buttons</button></fieldset>
+</section>
+
+<section id="tools"><h2>The tools we use</h2>
+<div class="scroll"><table><tr><th>Tool</th><th>What is it?</th><th>Why do we use it?</th></tr>
+<tr><td><b>FastAPI</b></td><td>A library for building APIs</td><td>Connects a URL to a Python function, and creates a test page at <code>/docs</code> for free</td></tr>
+<tr><td><b>Uvicorn</b></td><td>The server program</td><td>FastAPI only describes the API. Uvicorn receives the real requests and passes them to FastAPI</td></tr>
+<tr><td><b>Pydantic</b></td><td>A data checker</td><td>Rejects wrong data (missing title, bad email) before our code runs</td></tr>
+<tr><td><b>PostgreSQL</b></td><td>The database</td><td>Keeps the data safe, even after a restart</td></tr>
+<tr><td><b>SQLAlchemy</b></td><td>A translator between Python and SQL</td><td>We write <code>db.query(Task)</code> and it writes the SQL for us</td></tr>
+<tr><td><b>Alembic</b></td><td>History of database changes</td><td>Creates and updates the tables the same way on every computer</td></tr>
+<tr><td><b>bcrypt</b></td><td>Password scrambler</td><td>We never store real passwords</td></tr>
+<tr><td><b>python-jose</b></td><td>Creates login tokens (JWT)</td><td>So users do not send their password with each request</td></tr>
+<tr><td><b>pytest</b></td><td>Test runner</td><td>Checks that everything still works after a change</td></tr></table></div>
+</section>
+
+<section id="layers"><h2>The big idea: layers</h2>
+<p>The code is divided into <b>layers</b>. Each layer has only one job. Think of a restaurant. Click each layer to see its real code for deleting a comment.</p>
+<div class="widget"><div class="stack">
+<div class="L-route"><button aria-expanded="true"><b>Route</b><span>The waiter. Takes the order and brings the food. Does not cook.</span></button><div class="more"><figure class="code py"><figcaption>app/api/routes/comments.py</figcaption><pre tabindex="0"><code>@router.delete(<span class="s">"/{comment_id}"</span>, response_model=Message)
+<span class="k">def</span> delete_comment(
+    comment_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    CommentService(db).delete(comment_id, current_user)
+    <span class="k">return</span> {<span class="s">"detail"</span>: <span class="s">"Comment deleted successfully"</span>}</code></pre></figure><p>It knows about the URL and who is calling. It makes no decisions.</p></div></div>
+<div class="L-service"><button aria-expanded="false"><b>Service</b><span>The chef. Knows the recipes and the rules.</span></button><div class="more"><figure class="code py"><figcaption>app/services/comment.py</figcaption><pre tabindex="0"><code><span class="k">def</span> delete(<span class="k">self</span>, comment_id: int, current_user: User) -&gt; <span class="k">None</span>:
+    comment = <span class="k">self</span>.get(comment_id)
+    <span class="k">if</span> comment.user_id != current_user.id <span class="k">and</span> <span class="k">not</span> is_admin(current_user):
+        <span class="k">raise</span> ForbiddenException(<span class="s">"You can only delete your own comments"</span>)
+
+    <span class="k">self</span>.comments.delete(comment)</code></pre></figure><p>It decides: is this your own comment, or are you an admin?</p></div></div>
+<div class="L-repo"><button aria-expanded="false"><b>Repository</b><span>The storekeeper. Gets things from the storage and puts them back.</span></button><div class="more"><figure class="code py"><figcaption>app/repositories/base.py</figcaption><pre tabindex="0"><code><span class="k">def</span> delete(<span class="k">self</span>, row) -&gt; <span class="k">None</span>:
+    <span class="k">self</span>.db.delete(row)
+    <span class="k">self</span>.db.commit()</code></pre></figure><p>It does the database work and does not ask questions.</p></div></div>
+<div class="L-db"><button aria-expanded="false"><b>Database</b><span>The storage. Keeps everything.</span></button><div class="more"><figure class="code text"><pre tabindex="0"><code>DELETE FROM comments WHERE id = 7</code></pre></figure><p>SQLAlchemy writes this SQL for us.</p></div></div>
+</div></div>
+<h3>Why not put everything in one function?</h3>
+<p>It would be shorter, but:</p>
+<ul class="text"><li><b>You know where to look.</b> Wrong URL? Look in the route. Wrong rule? In the service. Wrong data? In the repository.</li>
+<li><b>Code is reused.</b> Finding a project by its id is written once, and four services use it.</li>
+<li><b>Changes stay small.</b> If we change how tasks are searched, only <code>repositories/task.py</code> changes.</li></ul>
+<p><b>The rule to remember:</b> a route calls a service, a service calls a repository, and only a repository talks to the database.</p>
+<fieldset class="quiz"><legend>Check yourself: you want admins only to delete tasks. Which layer do you change?</legend>
+<button class="plain" data-say="The route only receives the request and passes it on.">The route</button>
+<button class="plain" data-ok data-say="Right. “Who may do this?” is a rule, and rules live in services/task.py.">The service</button>
+<button class="plain" data-say="The repository only reads and saves. It does not know who is asking.">The repository</button></fieldset>
+</section>
+
+<section id="python"><h2>Python you need to know first</h2>
+<h3>Type hints</h3><p>They say what kind of value we expect.</p>
+<figure class="code py"><pre tabindex="0"><code><span class="k">def</span> get_task(task_id: int): ...   <span class="c"># task_id is a whole number</span>
+search: str | <span class="k">None</span> = <span class="k">None</span>         <span class="c"># text or nothing. The default is nothing</span></code></pre></figure>
+<p>Normal Python ignores them, but <b>FastAPI uses them</b>: because of <code>task_id: int</code> it turns the text <code>"5"</code> from the URL into the number <code>5</code>, and answers with an error if somebody sends <code>"abc"</code>.</p>
+<h3>Classes, <code>__init__</code> and <code>self</code></h3><p>A class is a template, and an object is a thing made from it. <code>__init__</code> runs when the object is created. <code>self</code> means “this object”.</p>
+<figure class="code py"><pre tabindex="0"><code><span class="k">class</span> CommentService:
+    <span class="k">def</span> __init__(<span class="k">self</span>, db):
+        <span class="k">self</span>.comments = CommentRepository(db)   <span class="c"># remember it inside this object</span>
+
+    <span class="k">def</span> get(<span class="k">self</span>, comment_id):
+        <span class="k">return</span> <span class="k">self</span>.comments.get(comment_id)    <span class="c"># use it later</span>
+
+service = CommentService(db)    <span class="c"># runs __init__</span>
+service.get(<span class="n">7</span>)                  <span class="c"># Python fills in self, we only give 7</span></code></pre></figure>
+<p>We often write this in one line: <code>CommentService(db).get(7)</code>.</p>
+<h3>Inheritance</h3><p><code>class CommentRepository(BaseRepository)</code> means “CommentRepository gets everything BaseRepository has, plus its own things”.</p>
+<h3>Decorators</h3><p>They start with <code>@</code> and stand above a function. They attach extra behaviour to it.</p>
+<figure class="code py"><pre tabindex="0"><code>@router.get(<span class="s">"/{task_id}"</span>)     <span class="c"># "when somebody opens this URL, call this function"</span>
+<span class="k">def</span> get_task(task_id: int): ...</code></pre></figure>
+<h3>f-strings, raise and yield</h3>
+<ul class="text"><li><b>f-strings</b> put values into text: <code>f"created task '{task.title}'"</code>.</li>
+<li><b>raise</b> stops the function immediately with an error. The lines after it do not run.</li>
+<li><b>yield</b> gives a value, <em>pauses</em>, and continues later. We use it to open and close the database session:</li></ul>
+<figure class="code py"><figcaption>app/database/session.py</figcaption><pre tabindex="0"><code><span class="k">def</span> get_db():
+    <span class="s">"""Give a database session to a route, and close it when the route is done.
+
+    `yield` hands over the session and pauses here. After the request is
+    finished, the code continues and `finally` closes the session, even if
+    there was an error.
+    """</span>
+    db = SessionLocal()
+    <span class="k">try</span>:
+        <span class="k">yield</span> db
+    <span class="k">finally</span>:
+        db.close()</code></pre></figure>
+<fieldset class="quiz"><legend>Check yourself: when does <code>db.close()</code> run in the code above?</legend>
+<button class="plain" data-say="yield pauses the function, so close() has to wait.">Immediately after yield</button>
+<button class="plain" data-ok data-say="Right. The function pauses at yield, and “finally” runs afterwards, even if there was an error.">After the request is finished</button>
+<button class="plain" data-say="“finally” runs always, with or without an error.">Only if there is an error</button></fieldset>
+</section>
+
+<section id="journey"><h2>The journey of one request</h2>
+<p>This is the most important part, because every request in this backend works like this. The user types “Nice work” on task 5 and clicks Send. Follow it step by step, then choose a problem to see where the request stops.</p>
+<div class="widget" id="trip">
+<div class="row"><label class="f">What happens?<select id="scenario"><option value="ok">Everything is correct</option><option value="notoken">The user is not logged in</option><option value="empty">The comment is empty</option><option value="notask">Task 5 does not exist</option></select></label></div>
+<ol class="lanes" aria-hidden="true"><li class="L-web" data-lane="web">Browser</li><li class="L-api" data-lane="api">FastAPI</li><li class="L-route" data-lane="route">Route</li><li class="L-service" data-lane="service">Service</li><li class="L-repo" data-lane="repo">Repository</li><li class="L-db" data-lane="db">Database</li></ol>
+<div aria-live="polite">
+<div class="step" data-lane="web"><h4>The browser sends the request</h4><p>It has a method, a URL, the login token and a body.</p><figure class="code text"><pre tabindex="0"><code>POST /api/tasks/5/comments
+Authorization: Bearer eyJhbGciOi...
+{"comment": "Nice work"}</code></pre></figure></div>
+<div class="step" data-lane="api"><h4>Uvicorn receives it, and the middleware runs</h4><p>Uvicorn gives the request to FastAPI. The CORS middleware runs for every request. It tells the browser which websites may use this API.</p></div>
+<div class="step" data-lane="api"><h4>FastAPI finds the right function</h4><p>It looks for the route with the same method and URL. The <code>5</code> in the URL becomes <code>task_id = 5</code>.</p><figure class="code py"><pre tabindex="0"><code>@router.post(<span class="s">"/{task_id}/comments"</span>, response_model=CommentOut, status_code=<span class="n">201</span>)</code></pre></figure></div>
+<div class="step" data-lane="api"><h4><code>get_db</code> opens a database session</h4><p>The route asked for it with <code>Depends(get_db)</code>, so FastAPI runs it first and passes the result as <code>db</code>.</p></div>
+<div class="step" data-lane="api" data-stop="notoken"><h4><code>get_current_user</code> finds out who is calling</h4><p>It reads the token and finds the user in the database.</p><figure class="code py"><figcaption>app/api/deps.py</figcaption><pre tabindex="0"><code><span class="k">def</span> get_current_user(
+    credentials: HTTPAuthorizationCredentials | <span class="k">None</span> = Depends(bearer),
+    db: Session = Depends(get_db),
+) -&gt; User:
+    <span class="s">"""Find out who is calling the API. Used by every route that needs login."""</span>
+    <span class="k">if</span> credentials <span class="k">is</span> <span class="k">None</span>:
+        <span class="k">raise</span> UnauthorizedException(<span class="s">"Not authenticated"</span>)
+
+    user_id = decode_access_token(credentials.credentials)
+    <span class="k">if</span> user_id <span class="k">is</span> <span class="k">None</span>:
+        <span class="k">raise</span> UnauthorizedException(<span class="s">"Invalid or expired token"</span>)
+
+    user = UserRepository(db).get(user_id)
+    <span class="k">if</span> user <span class="k">is</span> <span class="k">None</span>:
+        <span class="k">raise</span> UnauthorizedException(<span class="s">"User no longer exists"</span>)
+
+    <span class="k">return</span> user</code></pre></figure><div class="fail" data-for="notoken"><b>The request stops here with 401.</b> There is no token, so <code>raise</code> stops everything. The browser gets <code>{"detail": "Not authenticated"}</code>. Our route never runs.</div></div>
+<div class="step" data-lane="api" data-stop="empty"><h4>Pydantic checks the body</h4><p>The body must match this class: between 1 and 5000 characters.</p><figure class="code py"><figcaption>app/schemas/comment.py</figcaption><pre tabindex="0"><code><span class="k">class</span> CommentCreate(BaseModel):
+    comment: str = Field(min_length=<span class="n">1</span>, max_length=<span class="n">5000</span>)</code></pre></figure><div class="fail" data-for="empty"><b>The request stops here with 422.</b> The text has 0 characters, but <code>min_length=1</code>. FastAPI sends this error by itself. Our route never runs.</div></div>
+<div class="step" data-lane="route"><h4>Layer 1: the route calls the service</h4><p>All the checks are done. The route has only one line of its own.</p><figure class="code py"><figcaption>app/api/routes/tasks.py</figcaption><pre tabindex="0"><code>@router.post(<span class="s">"/{task_id}/comments"</span>, response_model=CommentOut, status_code=<span class="n">201</span>)
+<span class="k">def</span> add_comment(
+    task_id: int,
+    data: CommentCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    <span class="k">return</span> CommentService(db).create(task_id, data, current_user)</code></pre></figure></div>
+<div class="step" data-lane="service" data-stop="notask"><h4>Layer 2: the service applies the rules</h4><p>First it asks the repository for the task. Then it prepares the comment.</p><figure class="code py"><figcaption>app/services/comment.py</figcaption><pre tabindex="0"><code><span class="k">def</span> create(
+    <span class="k">self</span>, task_id: int, data: CommentCreate, current_user: User
+) -&gt; Comment:
+    task = <span class="k">self</span>.tasks.get(task_id)
+    <span class="k">if</span> task <span class="k">is</span> <span class="k">None</span>:
+        <span class="k">raise</span> NotFoundException(<span class="s">"Task not found"</span>)
+
+    comment = Comment(
+        task_id=task.id,
+        user_id=current_user.id,
+        comment=data.comment,
+    )
+    <span class="k">self</span>.comments.create(comment)
+
+    <span class="k">self</span>.activities.log(
+        user_id=current_user.id,
+        action=<span class="s">f"</span>{current_user.name}<span class="s"> added a comment on '</span>{task.title}<span class="s">'</span><span class="s">"</span>,
+        project_id=task.project_id,
+        task_id=task.id,
+    )
+    <span class="k">return</span> comment</code></pre></figure><div class="fail" data-for="notask"><b>The request stops here with 404.</b> The repository returned <code>None</code>, so the service raises <code>NotFoundException</code>. The browser gets <code>{"detail": "Task not found"}</code>, and nothing is saved.</div></div>
+<div class="step" data-lane="repo"><h4>Layer 3: the repository saves it</h4><p><code>add()</code> prepares the new row. <code>commit()</code> really saves it.</p><figure class="code py"><figcaption>app/repositories/base.py</figcaption><pre tabindex="0"><code><span class="k">def</span> create(<span class="k">self</span>, row):
+    <span class="s">"""Save a new row. After the commit, row.id has a value."""</span>
+    <span class="k">self</span>.db.add(row)
+    <span class="k">self</span>.db.commit()
+    <span class="k">return</span> row</code></pre></figure></div>
+<div class="step" data-lane="db"><h4>PostgreSQL stores the row</h4><p>SQLAlchemy sends the SQL. The database chooses the new id and fills in <code>created_at</code>.</p><figure class="code text"><pre tabindex="0"><code>INSERT INTO comments (task_id, user_id, comment) VALUES (5, 2, 'Nice work')</code></pre></figure></div>
+<div class="step" data-lane="service"><h4>The service writes the history</h4><p>It saves a line like “Raju added a comment on 'Login page'” in the activity log. Then it returns the comment to the route.</p></div>
+<div class="step" data-lane="api"><h4>Pydantic builds the answer, and the session closes</h4><p>Only the fields listed in <code>CommentOut</code> go into the JSON. Then <code>get_db</code> continues after <code>yield</code> and closes the session.</p><figure class="code py"><figcaption>app/schemas/comment.py</figcaption><pre tabindex="0"><code><span class="k">class</span> CommentOut(OutSchema):
+    id: int
+    task_id: int
+    user_id: int
+    comment: str
+    user: UserBrief | <span class="k">None</span> = <span class="k">None</span>
+    created_at: datetime
+    updated_at: datetime</code></pre></figure></div>
+<div class="step" data-lane="web"><h4>The browser receives the answer</h4><p>Status <b>201</b> means “created”. React shows the new comment. We wrote only the route, service and repository parts. FastAPI did the rest.</p></div>
+</div>
+<div class="nav"><button class="plain" id="prev">Back</button><button class="plain" id="next">Next step</button><span id="count"></span></div></div>
+<h3>What is <code>Depends</code>?</h3>
+<p><code>Depends(get_db)</code> means: “FastAPI, please run <code>get_db</code> first and give me the result.” This is called <b>dependency injection</b>. Without it, we would repeat the code “open the session, check the token, find the user” in every route.</p>
+<p>Some routes have <code>current_user</code> but never use it, for example <code>list_tasks</code>. It is still important: it makes the route <b>private</b>. If you remove it, people can call the route without logging in.</p>
+</section>
+
+<section id="folders"><h2>Every folder explained</h2>
+<p>Click a folder to see what it is, why we have it, and what happens behind the scenes.</p>
+<div class="widget explore tabs"><div class="tree" role="tablist" aria-label="Folders" aria-orientation="vertical">
+<button role="tab" data-p="f-main">app/main.py</button><button role="tab" data-p="f-api" class="L-route">app/api/</button><button role="tab" data-p="f-services" class="L-service">app/services/</button><button role="tab" data-p="f-repos" class="L-repo">app/repositories/</button><button role="tab" data-p="f-models" class="L-db">app/models/</button><button role="tab" data-p="f-schemas">app/schemas/</button><button role="tab" data-p="f-core">app/core/</button><button role="tab" data-p="f-database">app/database/</button><button role="tab" data-p="f-mw">app/middleware/</button><button role="tab" data-p="f-utils">app/utils/</button><button role="tab" data-p="f-deps">app/dependencies/</button><button role="tab" data-p="f-alembic">alembic/</button><button role="tab" data-p="f-scripts">scripts/</button><button role="tab" data-p="f-tests">tests/</button><button role="tab" data-p="f-docker">Dockerfile</button></div>
+<div>
+<div class="panel" id="f-main"><h3>main.py: the starting point</h3><dl><dt>What is it?</dt><dd>It creates the <code>app</code> object, then adds the middleware and the routes.</dd><dt>Why do we use it?</dt><dd>Uvicorn needs one place to start.</dd><dt>Behind the scenes</dt><dd><code>include_router(api_router, prefix=...)</code> puts <code>/api</code> in front of every URL. If our code crashes, this function writes the details in the terminal and sends the user a safe message:</dd></dl><figure class="code py"><figcaption>app/main.py</figcaption><pre tabindex="0"><code>@app.exception_handler(Exception)
+<span class="k">def</span> handle_unexpected_error(request: Request, error: Exception):
+    <span class="s">"""If our code crashes: log the details, but show the user a safe message."""</span>
+    logger.error(
+        <span class="s">"Error on %s %s"</span>, request.method, request.url.path, exc_info=error
+    )
+    <span class="k">return</span> JSONResponse(
+        status_code=<span class="n">500</span>, content={<span class="s">"detail"</span>: <span class="s">"An unexpected error occurred"</span>}
+    )</code></pre></figure></div>
+<div class="panel L-route" id="f-api"><h3>api/: layer 1, the routes</h3><dl><dt>What is it?</dt><dd>Functions that answer the URLs. They are short on purpose.</dd><dt>Why do we use it?</dt><dd>A route only knows about the internet part: URLs, methods and status codes.</dd><dt>Behind the scenes</dt><dd>Each file in <code>routes/</code> has a <code>router</code> with a prefix. In <code>tasks.py</code> the prefix is <code>/tasks</code>, so <code>@router.get("/{task_id}")</code> becomes <code>GET /api/tasks/{task_id}</code>. <code>router.py</code> collects them all. <code>deps.py</code> has the login checks.</dd></dl><figure class="code py"><figcaption>app/api/routes/tasks.py</figcaption><pre tabindex="0"><code>@router.get(<span class="s">"/{task_id}"</span>, response_model=TaskOut)
+<span class="k">def</span> get_task(
+    task_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    <span class="k">return</span> TaskService(db).get(task_id)</code></pre></figure></div>
+<div class="panel L-service" id="f-services"><h3>services/: layer 2, the rules</h3><dl><dt>What is it?</dt><dd>One class per subject. This is called the <b>Service layer</b>.</dd><dt>Why do we use it?</dt><dd>All the decisions, like “only admins can create projects”, are in one place.</dd><dt>Behind the scenes</dt><dd>Almost every function does the same steps: find the data, check the permission, save, write the history, return the result.</dd></dl><figure class="code py"><figcaption>app/services/project.py</figcaption><pre tabindex="0"><code><span class="k">def</span> update(
+    <span class="k">self</span>, project_id: int, data: ProjectUpdate, current_user: User
+) -&gt; Project:
+    project = <span class="k">self</span>.get(project_id)
+    <span class="k">self</span>.check_can_manage(project, current_user)
+
+    <span class="k">if</span> data.name <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+        project.name = data.name
+    <span class="k">if</span> data.description <span class="k">is</span> <span class="k">not</span> <span class="k">None</span>:
+        project.description = data.description
+    <span class="k">self</span>.projects.update(project)
+
+    <span class="k">self</span>.activities.log(
+        user_id=current_user.id,
+        action=<span class="s">f"</span>{current_user.name}<span class="s"> updated project '</span>{project.name}<span class="s">'</span><span class="s">"</span>,
+        project_id=project.id,
+    )
+    <span class="k">return</span> project</code></pre></figure></div>
+<div class="panel L-repo" id="f-repos"><h3>repositories/: layer 3, the database work</h3><dl><dt>What is it?</dt><dd>One class per table. This is called the <b>Repository pattern</b>.</dd><dt>Why do we use it?</dt><dd>Services do not need to know how the database works. They just say <code>self.tasks.get(5)</code>.</dd><dt>Behind the scenes</dt><dd><code>BaseRepository</code> has <code>get</code>, <code>create</code>, <code>update</code> and <code>delete</code>, which are the same for every table. A child only says which table it uses with <code>model = Comment</code>.</dd></dl><figure class="code py"><figcaption>app/repositories/comment.py</figcaption><pre tabindex="0"><code><span class="k">class</span> CommentRepository(BaseRepository):
+    model = Comment
+
+    <span class="k">def</span> list_by_task(<span class="k">self</span>, task_id: int, page: int, size: int) -&gt; dict:
+        query = (
+            <span class="k">self</span>.db.query(Comment)
+            .filter(Comment.task_id == task_id)
+            .order_by(Comment.created_at)  <span class="c"># oldest first, like a chat</span>
+        )
+        <span class="k">return</span> paginate(query, page, size)</code></pre></figure><p>There is no <code>delete</code> here. When you can not find a function, look in <code>repositories/base.py</code>.</p></div>
+<div class="panel L-db" id="f-models"><h3>models/: the tables</h3><dl><dt>What is it?</dt><dd>Each class is one table. Each <code>Column</code> is one column.</dd><dt>Why do we use it?</dt><dd>We can work with Python objects instead of writing SQL text.</dd><dt>Behind the scenes</dt><dd>SQLAlchemy turns our Python into SQL (simplified):</dd></dl>
+<div class="scroll"><table><tr><th>We write</th><th>It sends</th></tr><tr><td><code>db.get(Task, 5)</code></td><td><code>SELECT … WHERE id = 5</code></td></tr><tr><td><code>db.add(task)</code>, commit</td><td><code>INSERT INTO tasks …</code></td></tr><tr><td><code>task.title = "New"</code>, commit</td><td><code>UPDATE tasks SET …</code></td></tr><tr><td><code>db.delete(task)</code>, commit</td><td><code>DELETE FROM tasks …</code></td></tr></table></div>
+<p><b>Nothing is saved until <code>db.commit()</code>.</b> Forgetting it is a very common mistake. Also, a query runs only when you ask for the result with <code>.all()</code>, <code>.first()</code>, <code>.count()</code> or <code>.scalar()</code>. That is why we can add filters one by one.</p></div>
+<div class="panel" id="f-schemas"><h3>schemas/: the shape of the JSON</h3><dl><dt>What is it?</dt><dd>Pydantic classes for the data that comes in and goes out.</dd><dt>Why do we use it?</dt><dd>The database and the JSON are different things. The <code>users</code> table has <code>password_hash</code>, but <code>UserOut</code> does not, so it can not leak.</dd><dt>Behind the scenes</dt><dd><code>data: TaskCreate</code> checks the input. <code>response_model=TaskOut</code> filters the output.</dd></dl><figure class="code py"><figcaption>app/schemas/user.py</figcaption><pre tabindex="0"><code><span class="k">class</span> UserOut(OutSchema):
+    <span class="c"># There is no password_hash here, so it can never be sent to the browser.</span>
+    id: int
+    name: str
+    email: EmailStr
+    role: UserRole
+    created_at: datetime
+    updated_at: datetime</code></pre></figure></div>
+<div class="panel" id="f-core"><h3>core/: things the whole app needs</h3><dl><dt>config.py</dt><dd>The settings, read from <code>.env</code>. Passwords are different on every computer and must not be saved in Git.</dd><dt>security.py</dt><dd>Password hashing and login tokens.</dd><dt>exceptions.py</dt><dd>Our errors. <code>raise NotFoundException("...")</code> is easier to read than a number like 404.</dd><dt>permissions.py</dt><dd>The meaning of the roles, written in one place:</dd></dl><figure class="code py"><figcaption>app/core/permissions.py</figcaption><pre tabindex="0"><code><span class="k">def</span> is_admin(user: User) -&gt; bool:
+    <span class="s">"""A super admin can do everything an admin can, so both return True."""</span>
+    <span class="k">return</span> user.role == UserRole.ADMIN <span class="k">or</span> user.role == UserRole.SUPER_ADMIN</code></pre></figure></div>
+<div class="panel" id="f-database"><h3>database/: the connection</h3><dl><dt>What is it?</dt><dd><code>session.py</code> has the <code>engine</code> (the connections), <code>SessionLocal</code> (creates sessions) and <code>get_db</code>. <code>base.py</code> has the parent classes of the tables.</dd><dt>Why one session per request?</dt><dd>So that users do not disturb each other's changes.</dd><dt>Behind the scenes</dt><dd>Opening a connection is slow, so the engine keeps a few open and uses them again. This is called a <b>connection pool</b>.</dd></dl></div>
+<div class="panel" id="f-mw"><h3>middleware/: code around every request</h3><dl><dt>What is it?</dt><dd>A middleware runs before and after every route. We have one: CORS.</dd><dt>Why do we use it?</dt><dd>Browsers block a website from reading answers from another address. Our frontend is at <code>localhost:5173</code> and our API at <code>localhost:8000</code>, so the API must say “this website is allowed”.</dd><dt>Middleware or Depends?</dt><dd>Middleware runs for every request. <code>Depends</code> runs only for the routes that ask for it.</dd></dl><figure class="code py"><figcaption>app/middleware/cors.py</figcaption><pre tabindex="0"><code><span class="k">def</span> add_cors(app: FastAPI) -&gt; <span class="k">None</span>:
+    <span class="c"># "http://a.com, http://b.com" -&gt; ["http://a.com", "http://b.com"]</span>
+    allowed_origins = []
+    <span class="k">for</span> origin <span class="k">in</span> settings.BACKEND_CORS_ORIGINS.split(<span class="s">","</span>):
+        <span class="k">if</span> origin.strip():
+            allowed_origins.append(origin.strip())
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins,
+        allow_credentials=<span class="k">True</span>,
+        allow_methods=[<span class="s">"*"</span>],
+        allow_headers=[<span class="s">"*"</span>],
+    )</code></pre></figure></div>
+<div class="panel" id="f-utils"><h3>utils/: pagination</h3><dl><dt>What is it?</dt><dd><code>paginate()</code> returns one part of a long list.</dd><dt>Why do we use it?</dt><dd>With 10,000 tasks, sending all of them would be slow.</dd><dt>Behind the scenes</dt><dd>Change the numbers and see what the database does:</dd></dl>
+<div class="row" style="margin-top:14px"><label class="f">Rows in total<input type="number" id="pg-total" value="45" min="0" max="100000"></label><label class="f">page<input type="number" id="pg-page" value="3" min="1" max="100000"></label><label class="f">size<input type="number" id="pg-size" value="20" min="1" max="100"></label></div><p id="pg-out" aria-live="polite"></p><figure class="code py"><figcaption>app/utils/pagination.py</figcaption><pre tabindex="0"><code><span class="k">def</span> paginate(query, page: int, size: int) -&gt; dict:
+    <span class="s">"""Return one page of a database query.
+
+    Example: page=3, size=20 -&gt; skip the first 40 rows, then take 20.
+    """</span>
+    total = query.count()
+    rows_to_skip = (page - <span class="n">1</span>) * size
+    items = query.offset(rows_to_skip).limit(size).all()
+
+    <span class="k">return</span> {
+        <span class="s">"items"</span>: items,
+        <span class="s">"total"</span>: total,
+        <span class="s">"page"</span>: page,
+        <span class="s">"size"</span>: size,
+        <span class="s">"pages"</span>: ceil(total / size),  <span class="c"># ceil rounds up: 2.1 -&gt; 3</span>
+    }</code></pre></figure></div>
+<div class="panel" id="f-deps"><h3>dependencies/: empty for now</h3><p>There is no code here. The dependencies of this project are in <code>app/api/deps.py</code>.</p></div>
+<div class="panel" id="f-alembic"><h3>alembic/: database changes</h3><dl><dt>What is it?</dt><dd>Each file in <code>alembic/versions/</code> is one change to the tables, called a <b>migration</b>.</dd><dt>Why do we use it?</dt><dd>Changing a file in <code>models/</code> does <b>not</b> change the real database. A migration does.</dd><dt>Behind the scenes</dt><dd>The database has a small table <code>alembic_version</code> that remembers the last migration. Only the missing ones run.</dd></dl><p style="margin-top:14px">After you change a model, create the migration. Read the new file before you use it:</p><figure class="code sh"><pre tabindex="0"><code>alembic revision --autogenerate -m "add color to projects"</code></pre></figure><p>Then apply it to the database:</p><figure class="code sh"><pre tabindex="0"><code>alembic upgrade head</code></pre></figure></div>
+<div class="panel" id="f-scripts"><h3>scripts/: programs you run by hand</h3><p>Add demo users, a project and tasks (only if there are no users):</p><figure class="code sh"><pre tabindex="0"><code>python -m scripts.seed</code></pre></figure><p>Make sure a super admin exists:</p><figure class="code sh"><pre tabindex="0"><code>python -m scripts.seed_superadmin</code></pre></figure><p>Change the role of a user:</p><figure class="code sh"><pre tabindex="0"><code>python -m scripts.promote someone@example.com admin</code></pre></figure></div>
+<div class="panel" id="f-tests"><h3>tests/: automatic checks</h3><dl><dt>What is it?</dt><dd>Small functions that use the API like a real user and check the answers.</dd><dt>Why do we use it?</dt><dd>After every change, you see in a few seconds if you broke something.</dd><dt>Behind the scenes</dt><dd>Each test gets a new, empty SQLite database in memory. Your real data is safe.</dd></dl></div>
+<div class="panel" id="f-docker"><h3>Dockerfile and entrypoint.sh</h3><p>These are used only with Docker. The Dockerfile says how to build a box with Python and our code inside. <code>entrypoint.sh</code> runs when the box starts: wait for the database, run the migrations, start Uvicorn.</p></div>
+</div></div>
+<h3>Read one subject, not one folder</h3>
+<p>Start with <code>main.py</code>. Then choose a subject and read its files in this order. Comments are the best start, and tasks are the biggest.</p>
+<div class="widget"><div class="seg" id="subject"></div><ol class="text" id="subject-files" aria-live="polite"></ol></div>
+</section>
+
+<section id="login"><h2>How login works</h2>
+<h3>Saving a password</h3>
+<p>We never save <code>password123</code>. We save its <b>hash</b>, for example <code>$2b$12$KIX…</code>. A hash is one-way: it can not be turned back into the password. This protects your users if somebody steals the database. (Weak passwords can still be guessed, so long ones are better.) At login, bcrypt hashes the typed password in the same way and compares the results.</p>
+<figure class="code py"><figcaption>app/services/auth.py</figcaption><pre tabindex="0"><code><span class="k">def</span> login(<span class="k">self</span>, data: LoginRequest) -&gt; dict:
+    user = <span class="k">self</span>.users.get_by_email(data.email)
+
+    <span class="c"># The same message for a wrong email and a wrong password, so that a</span>
+    <span class="c"># stranger can not find out which emails are registered.</span>
+    <span class="k">if</span> user <span class="k">is</span> <span class="k">None</span> <span class="k">or</span> <span class="k">not</span> verify_password(data.password, user.password_hash):
+        <span class="k">raise</span> UnauthorizedException(<span class="s">"Invalid email or password"</span>)
+
+    <span class="k">return</span> {<span class="s">"access_token"</span>: create_access_token(user.id), <span class="s">"user"</span>: user}</code></pre></figure>
+<h3>The token (JWT)</h3>
+<p>HTTP has no memory. For the server, every request comes from a stranger. So after login we give the user a <b>token</b>, like a wristband at a concert: show it, and you do not have to buy a ticket again.</p>
+<ol class="text"><li>The user sends email and password to <code>POST /api/auth/login</code>.</li><li>The server checks the password and creates a token.</li><li>The browser saves the token.</li><li>Every next request has the header <code>Authorization: Bearer &lt;token&gt;</code>.</li><li><code>get_current_user</code> reads the token and finds the user.</li></ol>
+<div class="widget"><h3>Try to cheat</h3><p>You are user 5 and this is your token. User 1 is the admin. Change the user id inside the token and see what the server says. (This is a simulation, not a real token.)</p>
+<div class="row"><label class="f">User id inside the token (sub)<input type="number" id="tok-id" value="5" min="1" max="999"></label><button class="plain" id="tok-reset">Back to my real token</button></div>
+<p class="token"><span style="color:var(--soft)" id="tok-h"></span>.<span style="color:var(--route)" id="tok-p"></span>.<span style="color:var(--db)" id="tok-s"></span></p>
+<p>The three parts are the <b>header</b>, <b style="color:var(--route)">your data</b> and the <b style="color:var(--db)">signature</b>. The server made the signature from your data and the <code>SECRET_KEY</code>.</p>
+<div class="verdict" id="tok-v" aria-live="polite"></div></div>
+<ul class="text"><li><b>The token is signed, not hidden.</b> Anybody who has it can read it. Never put secrets in it.</li><li><b><code>SECRET_KEY</code> must stay secret.</b> Whoever knows it can create a token for any user.</li><li><b>The token expires</b> after 24 hours by default. Then the user must log in again.</li></ul>
+<p><b>Why does logout do almost nothing?</b> The server does not keep a list of tokens. The frontend simply throws its token away.</p>
+<fieldset class="quiz"><legend>Check yourself: a user forgot their password. Can you look it up in the database?</legend>
+<button class="plain" data-say="security.py has no “unhash” function, because it is not possible.">Yes, with a function in security.py</button>
+<button class="plain" data-say="Even with the SECRET_KEY it is not possible. That key is only for tokens.">Yes, if you know the SECRET_KEY</button>
+<button class="plain" data-ok data-say="Right. A hash is one-way. You can only save a new password.">No, only the hash is saved</button></fieldset>
+</section>
+
+<section id="database"><h2>The database tables</h2>
+<p>There are six tables. Click one to see what it stores and what disappears when you delete one of its rows.</p>
+<div class="widget"><div class="erd" id="erd"></div><div id="erd-out" aria-live="polite"></div></div>
+<p>A <b>foreign key</b> connects two tables. <code>tasks.project_id = 3</code> means “this task belongs to the project with id 3”. The database refuses an id that does not exist.</p>
+<p><b>How do boards and tasks fit together?</b> A task has a <code>status</code>, and each board column shows one status. A task is not linked to a row of <code>boards</code>. Dragging a card just changes <code>status</code> and <code>position</code>.</p>
+<p><b>Something that may confuse you:</b> the API uses <code>"in_progress"</code>, but inside PostgreSQL you will see <code>IN_PROGRESS</code>. SQLAlchemy saves the <em>name</em> of the enum, and the API sends its <em>value</em>.</p>
+</section>
+
+<section id="permissions"><h2>Who is allowed to do what</h2>
+<p>There are three roles. Choose who you are and what you want to do.</p>
+<div class="widget"><div class="row"><label class="f">I am a<select id="pm-role"><option value="member">Member</option><option value="admin">Admin</option><option value="super">Super admin</option></select></label><label class="f">I want to<select id="pm-act"></select></label><label class="f" id="pm-rel-w">About this item<select id="pm-rel"></select></label></div><div class="verdict" id="pm-v" aria-live="polite"></div></div>
+<h3>All the rules in one table</h3>
+<div class="scroll"><table><tr><th>Action</th><th>Member</th><th>Admin</th><th>Super admin</th></tr>
+<tr><td>See projects, tasks, boards, comments, history</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Create a project</td><td>no</td><td>yes</td><td>yes</td></tr><tr><td>Update or delete a project</td><td>only if they created it</td><td>yes</td><td>yes</td></tr><tr><td>Create a task, add a comment</td><td>yes</td><td>yes</td><td>yes</td></tr><tr><td>Edit or move a task</td><td>only if creator or assigned</td><td>yes</td><td>yes</td></tr><tr><td>Delete a task</td><td>only if creator</td><td>yes</td><td>yes</td></tr><tr><td>Edit or delete a comment</td><td>only their own</td><td>yes</td><td>yes</td></tr><tr><td>Change roles of users</td><td>no</td><td>no</td><td>yes, but not their own</td></tr></table></div>
+<h3>How does somebody get a role?</h3><figure class="code py"><figcaption>app/services/auth.py</figcaption><pre tabindex="0"><code><span class="k">def</span> choose_role(<span class="k">self</span>, email: str) -&gt; UserRole:
+    <span class="s">"""Decide which role a new user gets."""</span>
+    super_admin_email = settings.SUPER_ADMIN_EMAIL.strip().lower()
+    <span class="k">if</span> super_admin_email <span class="k">and</span> email.lower() == super_admin_email:
+        <span class="k">return</span> UserRole.SUPER_ADMIN
+
+    <span class="c"># The very first user becomes admin, so somebody can create projects.</span>
+    <span class="k">if</span> <span class="k">self</span>.users.count() == <span class="n">0</span>:
+        <span class="k">return</span> UserRole.ADMIN
+
+    <span class="k">return</span> UserRole.MEMBER</code></pre></figure>
+</section>
+
+<section id="urls"><h2>All the URLs</h2>
+<p>All of them start with <code>/api</code>. The route files are in <code>app/api/routes/</code>.</p>
+<div class="row"><label class="f">Search<input type="search" id="url-q" placeholder="for example: comment"></label><div class="seg" id="url-m" role="group" aria-label="Method"></div></div>
+<div class="scroll"><table id="url-t"><thead><tr><th>Method</th><th>URL</th><th>What it does</th><th>Route file</th><th>Service</th></tr></thead><tbody><tr data-m="POST"><td class="m">POST</td><td><code>/auth/register</code></td><td>Create an account</td><td><code>auth.py</code></td><td><code>AuthService</code></td></tr><tr data-m="POST"><td class="m">POST</td><td><code>/auth/login</code></td><td>Log in, get a token</td><td><code>auth.py</code></td><td><code>AuthService</code></td></tr><tr data-m="GET"><td class="m">GET</td><td><code>/auth/me</code></td><td>Who am I?</td><td><code>auth.py</code></td><td>none</td></tr><tr data-m="POST"><td class="m">POST</td><td><code>/auth/logout</code></td><td>Log out</td><td><code>auth.py</code></td><td>none</td></tr><tr data-m="GET"><td class="m">GET</td><td><code>/users</code></td><td>List users</td><td><code>users.py</code></td><td><code>UserService</code></td></tr><tr data-m="GET"><td class="m">GET</td><td><code>/users/manage</code></td><td>List users with their roles</td><td><code>users.py</code></td><td><code>UserService</code></td></tr><tr data-m="PUT"><td class="m">PUT</td><td><code>/users/{user_id}/role</code></td><td>Change a role</td><td><code>users.py</code></td><td><code>UserService</code></td></tr><tr data-m="GET"><td class="m">GET</td><td><code>/projects</code></td><td>List projects</td><td><code>projects.py</code></td><td><code>ProjectService</code></td></tr><tr data-m="POST"><td class="m">POST</td><td><code>/projects</code></td><td>Create a project</td><td><code>projects.py</code></td><td><code>ProjectService</code></td></tr><tr data-m="GET"><td class="m">GET</td><td><code>/projects/{project_id}</code></td><td>Read a project</td><td><code>projects.py</code></td><td><code>ProjectService</code></td></tr><tr data-m="PUT"><td class="m">PUT</td><td><code>/projects/{project_id}</code></td><td>Change a project</td><td><code>projects.py</code></td><td><code>ProjectService</code></td></tr><tr data-m="DELETE"><td class="m">DELETE</td><td><code>/projects/{project_id}</code></td><td>Delete a project</td><td><code>projects.py</code></td><td><code>ProjectService</code></td></tr><tr data-m="GET"><td class="m">GET</td><td><code>/projects/{project_id}/board</code></td><td>Kanban board</td><td><code>projects.py</code></td><td><code>BoardService</code></td></tr><tr data-m="GET"><td class="m">GET</td><td><code>/projects/{project_id}/activities</code></td><td>History of a project</td><td><code>projects.py</code></td><td><code>ActivityLogService</code></td></tr><tr data-m="GET"><td class="m">GET</td><td><code>/tasks</code></td><td>List tasks</td><td><code>tasks.py</code></td><td><code>TaskService</code></td></tr><tr data-m="POST"><td class="m">POST</td><td><code>/tasks</code></td><td>Create a task</td><td><code>tasks.py</code></td><td><code>TaskService</code></td></tr><tr data-m="GET"><td class="m">GET</td><td><code>/tasks/{task_id}</code></td><td>Read a task</td><td><code>tasks.py</code></td><td><code>TaskService</code></td></tr><tr data-m="PUT"><td class="m">PUT</td><td><code>/tasks/{task_id}</code></td><td>Change a task</td><td><code>tasks.py</code></td><td><code>TaskService</code></td></tr><tr data-m="DELETE"><td class="m">DELETE</td><td><code>/tasks/{task_id}</code></td><td>Delete a task</td><td><code>tasks.py</code></td><td><code>TaskService</code></td></tr><tr data-m="PUT"><td class="m">PUT</td><td><code>/tasks/{task_id}/status</code></td><td>Change only the status</td><td><code>tasks.py</code></td><td><code>TaskService</code></td></tr><tr data-m="GET"><td class="m">GET</td><td><code>/tasks/{task_id}/comments</code></td><td>List comments</td><td><code>tasks.py</code></td><td><code>CommentService</code></td></tr><tr data-m="POST"><td class="m">POST</td><td><code>/tasks/{task_id}/comments</code></td><td>Add a comment</td><td><code>tasks.py</code></td><td><code>CommentService</code></td></tr><tr data-m="PUT"><td class="m">PUT</td><td><code>/board/task/move</code></td><td>Drag a card</td><td><code>board.py</code></td><td><code>TaskService</code></td></tr><tr data-m="PUT"><td class="m">PUT</td><td><code>/comments/{comment_id}</code></td><td>Change a comment</td><td><code>comments.py</code></td><td><code>CommentService</code></td></tr><tr data-m="DELETE"><td class="m">DELETE</td><td><code>/comments/{comment_id}</code></td><td>Delete a comment</td><td><code>comments.py</code></td><td><code>CommentService</code></td></tr></tbody></table></div><p id="url-n" aria-live="polite"></p>
+</section>
+
+<section id="errors"><h2>Error numbers</h2>
+<div class="scroll"><table><tr><th>Number</th><th>Meaning</th><th>Example</th><th>Our class</th></tr>
+<tr><td>200</td><td>OK</td><td></td><td></td></tr><tr><td>201</td><td>Created</td><td>a new task was saved</td><td></td></tr><tr><td>400</td><td>Bad request</td><td>assigned user does not exist</td><td><code>BadRequestException</code></td></tr><tr><td>401</td><td>I do not know who you are</td><td>no token, or it expired</td><td><code>UnauthorizedException</code></td></tr><tr><td>403</td><td>I know you, but you may not do this</td><td>a member creates a project</td><td><code>ForbiddenException</code></td></tr><tr><td>404</td><td>Not found</td><td>task 999 does not exist</td><td><code>NotFoundException</code></td></tr><tr><td>409</td><td>Conflict</td><td>this email is already registered</td><td><code>ConflictException</code></td></tr><tr><td>422</td><td>Wrong data</td><td>the title is missing</td><td>sent by FastAPI itself</td></tr><tr><td>500</td><td>Our code crashed</td><td>look at the terminal for details</td><td></td></tr></table></div>
+<fieldset class="quiz"><legend>Check yourself: a logged-in member tries to delete the project of somebody else. Which number?</legend>
+<button class="plain" data-say="401 means “I do not know who you are”. But this member is logged in.">401</button><button class="plain" data-ok data-say="Right. We know who they are, but they are not allowed.">403</button><button class="plain" data-say="The project exists, so it is not 404.">404</button></fieldset>
+</section>
+
+<section id="run"><h2>Run it and try it</h2>
+<p>PostgreSQL must be running. Do this inside the <code>backend</code> folder (Windows).</p>
+<p>1. Use the Python of this project:</p><figure class="code sh"><pre tabindex="0"><code>.venv\Scripts\activate</code></pre></figure>
+<p>2. Create or update the tables:</p><figure class="code sh"><pre tabindex="0"><code>alembic upgrade head</code></pre></figure>
+<p>3. Start the server. <code>--reload</code> restarts it after each code change:</p><figure class="code sh"><pre tabindex="0"><code>uvicorn app.main:app --reload</code></pre></figure>
+<p>Now open <a href="http://localhost:8000/docs">http://localhost:8000/docs</a>. You can try every URL on this page:</p>
+<ol class="text"><li>Open <code>POST /api/auth/login</code>, click <b>Try it out</b>, enter your email and password, and click <b>Execute</b>.</li><li>Copy the <code>access_token</code> from the answer, without the quotes.</li><li>Click <b>Authorize</b> at the top, paste the token, and click <b>Authorize</b>.</li><li>Try <code>GET /api/projects</code>.</li></ol>
+<p>Run the tests. They use a temporary database, so your real data is safe:</p><figure class="code sh"><pre tabindex="0"><code>pytest</code></pre></figure>
+<h3>A trick for learning</h3><p>Put one <code>print()</code> in a route, one in its service and one in its repository. Call the URL from <code>/docs</code> and watch the order in the terminal. To see all the SQL, change this line in <code>database/session.py</code> for a while:</p>
+<figure class="code py"><pre tabindex="0"><code>engine = create_engine(settings.DATABASE_URL, pool_pre_ping=<span class="k">True</span>, echo=<span class="k">True</span>)</code></pre></figure>
+</section>
+
+<section id="exercises"><h2>Small exercises</h2>
+<p>Try these in order. They start easy. Your ticks are saved in this browser.</p>
+<ol class="ex">
+<li><label><input type="checkbox" data-save="ex1">Change a message</label><p>Change the text in <code>root()</code> in <code>main.py</code> and open <code>http://localhost:8000/</code>.</p></li>
+<li><label><input type="checkbox" data-save="ex2">Follow a request</label><p>Put a <code>print()</code> in <code>get_current_user</code>, in the route <code>list_projects</code> and in <code>ProjectService.list</code>. In which order are they printed? Why?</p><details><summary>Show the answer</summary><p>First <code>get_current_user</code>, because FastAPI runs every <code>Depends</code> before the route. Then the route, then the service.</p></details></li>
+<li><label><input type="checkbox" data-save="ex3">Break something</label><p>In <code>BaseRepository.update</code>, remove <code>self.db.commit()</code> and run <code>pytest</code>. What fails? Put it back.</p><details><summary>Show the answer</summary><p>Two tests fail: the one that edits a comment, and the one that changes a role. Without the commit, the change is never saved.</p></details></li>
+<li><label><input type="checkbox" data-save="ex4">Change a rule</label><p>Let the assigned person delete a task. Which layer do you need? Which test fails now, and is the test right or wrong?</p><details><summary>Show the answer</summary><p>The service: <code>check_can_delete</code> in <code>services/task.py</code>. The test <code>test_assignee_can_edit_but_not_delete_task</code> fails. It checks the old rule, so you must update the test too.</p></details></li>
+<li><label><input type="checkbox" data-save="ex5">Add a filter</label><p>Let <code>GET /api/tasks</code> also filter by <code>priority</code>.</p><details><summary>Show a hint</summary><p>Copy how <code>status</code> works, through all three layers: the route, <code>TaskService.list</code> and <code>TaskRepository.list</code>.</p></details></li>
+<li><label><input type="checkbox" data-save="ex6">Add a column</label><p>Give projects a <code>color</code>.</p><details><summary>Show a hint</summary><p>You need the model, the schemas, <code>ProjectService.create</code> and a new migration. Make the column <code>nullable=True</code>, because old projects have no color.</p></details></li>
+</ol></section>
+</main></div>
+<script>
+(() => {
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const store = { get(k) { try { return localStorage.getItem("tb-guide-" + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem("tb-guide-" + k, v); } catch {} } };
+
+// theme
+const root = document.documentElement, themeBtn = $("#theme");
+const setTheme = t => { root.dataset.theme = t; themeBtn.textContent = t === "dark" ? "Use light colours" : "Use dark colours"; };
+setTheme(root.dataset.theme);
+themeBtn.onclick = () => { const t = root.dataset.theme === "dark" ? "light" : "dark"; setTheme(t); store.set("theme", t); };
+
+// menu, "I understand this" boxes and progress
+const sections = $$("main section"), links = Object.fromEntries($$(".side nav a").map(a => [a.hash.slice(1), a]));
+sections.forEach(s => s.insertAdjacentHTML("beforeend", `<div class="done"><label><input type="checkbox" data-save="read-${s.id}">I understand this part</label></div>`));
+function progress() {
+  let n = 0;
+  sections.forEach(s => { const on = $(`[data-save="read-${s.id}"]`).checked; links[s.id].classList.toggle("read", on); if (on) n++; });
+  $("#bar").value = n; $("#bar").max = sections.length; $("#bar-text").textContent = `${n} of ${sections.length} parts understood`;
+}
+$$("[data-save]").forEach(b => { b.checked = store.get(b.dataset.save) === "1"; b.onchange = () => { store.set(b.dataset.save, b.checked ? "1" : "0"); progress(); }; });
+progress();
+let ticking = false;
+function spy() {
+  ticking = false;
+  let cur = sections[0];
+  for (const s of sections) if (s.getBoundingClientRect().top < innerHeight * .35) cur = s;
+  if (innerHeight + scrollY >= document.body.scrollHeight - 4) cur = sections.at(-1);
+  for (const id in links) id === cur.id ? links[id].setAttribute("aria-current", "true") : links[id].removeAttribute("aria-current");
+}
+addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(spy); } }, { passive: true }); spy();
+
+// copy buttons
+$$(".code.sh").forEach(f => {
+  const b = document.createElement("button"); b.className = "plain copy"; b.textContent = "Copy";
+  b.onclick = async () => {
+    const code = $("code", f);
+    try { await navigator.clipboard.writeText(code.textContent); b.textContent = "Copied"; }
+    catch { getSelection().selectAllChildren(code); b.textContent = "Press Ctrl+C"; }
+    setTimeout(() => b.textContent = "Copy", 1600);
+  };
+  f.append(b);
+});
+
+// quizzes
+$$(".quiz").forEach(q => {
+  const say = document.createElement("p"); say.className = "say"; say.setAttribute("aria-live", "polite"); q.append(say);
+  $$("button", q).forEach(b => b.onclick = () => {
+    $$("button", q).forEach(x => x.classList.remove("right", "wrong"));
+    b.classList.add("ok" in b.dataset ? "right" : "wrong");
+    say.textContent = ("ok" in b.dataset ? "" : "Not quite. ") + b.dataset.say;
+  });
+});
+
+// layers
+$$(".stack > div").forEach(d => {
+  const b = $("button", d), m = $(".more", d);
+  const set = open => { b.setAttribute("aria-expanded", open); m.hidden = !open; };
+  set(b.getAttribute("aria-expanded") === "true");
+  b.onclick = () => set(b.getAttribute("aria-expanded") !== "true");
+});
+
+// request journey
+const steps = $$(".step"), scenario = $("#scenario"); let at = 0;
+function trip() {
+  const sc = scenario.value, stop = steps.findIndex(s => s.dataset.stop === sc), last = stop < 0 ? steps.length - 1 : stop;
+  at = Math.max(0, Math.min(at, last));
+  steps.forEach((s, i) => s.classList.toggle("show", i === at));
+  $$(".fail").forEach(f => f.classList.toggle("show", f.dataset.for === sc));
+  $$(".lanes li").forEach(l => l.classList.toggle("on", l.dataset.lane === steps[at].dataset.lane));
+  $("#prev").disabled = at === 0; $("#next").disabled = at === last;
+  $("#count").textContent = `Step ${at + 1} of ${steps.length}` + (at === last ? (stop < 0 ? ". Finished." : ". The request stopped here.") : "");
+}
+$("#prev").onclick = () => { at--; trip(); }; $("#next").onclick = () => { at++; trip(); };
+scenario.onchange = () => { at = 0; trip(); }; trip();
+
+// folder explorer
+$$(".tabs").forEach(w => {
+  const tabs = $$("[role=tab]", w), panels = tabs.map(t => document.getElementById(t.dataset.p));
+  const pick = (i, focus) => tabs.forEach((t, j) => {
+    t.setAttribute("aria-selected", i === j); t.tabIndex = i === j ? 0 : -1;
+    i === j ? panels[j].removeAttribute("hidden") : panels[j].setAttribute("hidden", "until-found");
+    if (i === j && focus) t.focus();
+  });
+  tabs.forEach((t, i) => {
+    t.setAttribute("aria-controls", t.dataset.p); panels[i].setAttribute("role", "tabpanel");
+    t.onclick = () => pick(i);
+    t.onkeydown = e => { const d = { ArrowDown: 1, ArrowUp: -1 }[e.key]; if (d) { e.preventDefault(); pick((i + d + tabs.length) % tabs.length, true); } };
+    panels[i].addEventListener("beforematch", () => pick(i));
+  });
+  pick(0);
+});
+
+// pagination
+function pages() {
+  const [t, p, s] = ["total", "page", "size"].map(k => Math.floor(Number($("#pg-" + k).value)));
+  const out = $("#pg-out");
+  if (!(t >= 0) || !(p >= 1) || !(s >= 1 && s <= 100)) { out.textContent = "page must be 1 or more, and size must be from 1 to 100. The API answers 422 for other values."; return; }
+  const skip = (p - 1) * s, n = Math.max(0, Math.min(s, t - skip));
+  out.innerHTML = `Skip <b>${skip}</b> rows, then take up to <b>${s}</b>. ` + (n ? `You get rows ${skip + 1} to ${skip + n}.` : "This page is empty.") + ` There are <b>${Math.ceil(t / s)}</b> pages.`;
+}
+$$("#pg-total,#pg-page,#pg-size").forEach(i => i.oninput = pages); pages();
+
+// subjects
+const f = (r, s, p, m, c, x = []) => [`app/models/${m}.py`, `app/schemas/${c}.py`, `app/api/routes/${r}.py`, `app/services/${s}.py`, `app/repositories/${p}.py`, ...x];
+const SUBJECTS = {
+  Comments: f("comments", "comment", "comment", "comment", "comment", ["app/repositories/base.py"]),
+  Login: f("auth", "auth", "user", "user", "auth", ["app/core/security.py", "app/api/deps.py"]),
+  Projects: f("projects", "project", "project", "project", "project"),
+  Users: f("users", "user", "user", "user", "user", ["app/core/permissions.py"]),
+  Board: ["app/models/board.py", "app/schemas/board.py", "app/api/routes/projects.py", "app/api/routes/board.py", "app/services/board.py", "app/repositories/board.py"],
+  Tasks: f("tasks", "task", "task", "task", "task"),
+};
+const chips = (box, names, fn) => {
+  names.forEach((n, i) => { const b = document.createElement("button"); b.className = "plain"; b.textContent = n;
+    b.onclick = () => { $$("button", box).forEach(x => x.setAttribute("aria-pressed", x === b)); fn(n); }; box.append(b); if (!i) b.click(); });
+};
+chips($("#subject"), Object.keys(SUBJECTS), n => $("#subject-files").innerHTML = SUBJECTS[n].map(x => `<li><code>${x}</code></li>`).join(""));
+
+// token
+const b64 = o => btoa(JSON.stringify(o)).replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+const tok = $("#tok-id");
+function token() {
+  const id = tok.value || "?", ok = id === "5";
+  $("#tok-h").textContent = b64({ alg: "HS256", typ: "JWT" }); $("#tok-p").textContent = b64({ sub: id, exp: 1893456000 });
+  $("#tok-s").textContent = "p3Xk0vQe7dYcR2mZs9LbTfWn4HuJ1aGq";
+  const v = $("#tok-v"); v.className = "verdict " + (ok ? "yes" : "no");
+  v.innerHTML = ok ? "<b>Accepted</b>The signature fits the data. The server knows you are user 5." : "<b>401: Invalid or expired token</b>You changed the data, but the signature still belongs to the old data. You can not make a new one without the SECRET_KEY.";
+}
+tok.oninput = token; $("#tok-reset").onclick = () => { tok.value = "5"; token(); }; token();
+
+// tables
+const T = {
+  users: ["People who can log in, with the hash of their password and their role.", ["projects", "boards", "tasks", "comments", "activity_logs"], "The projects, tasks and comments they created are deleted, with everything inside those projects. In tasks of other people, assigned_to becomes empty (SET NULL). There is no URL for deleting users in this app, so this shows only what the database would do."],
+  projects: ["A project has a name, a description and a creator.", ["boards", "tasks", "comments", "activity_logs"], "Everything inside the project is deleted too (CASCADE)."],
+  boards: ["The three columns of each project: Todo, In Progress and Done.", [], "Nothing else is deleted, because no table points to boards."],
+  tasks: ["The cards. A task has a status, a priority, a position, a creator and maybe an assigned person.", ["comments", "activity_logs"], "The comments and the history of the task are deleted too (CASCADE)."],
+  comments: ["Text that a user wrote on a task.", [], "Nothing else is deleted."],
+  activity_logs: ["The history: who did what, in which project, on which task.", [], "Nothing else is deleted."],
+};
+const erd = $("#erd");
+const label = { users: "people", projects: "belong to a user", boards: "belong to a project", tasks: "belong to a project", comments: "belong to a task and a user", activity_logs: "history" };
+Object.keys(T).forEach(n => erd.insertAdjacentHTML("beforeend", `<button data-t="${n}"><b>${n}</b><span>${label[n]}</span></button>`));
+function table(n) {
+  $$("button", erd).forEach(b => { b.setAttribute("aria-pressed", b.dataset.t === n); b.setAttribute("aria-selected", b.dataset.t === n); b.classList.remove("gone"); });
+  $("#erd-out").innerHTML = `<p>${T[n][0]}</p><button class="plain">What if I delete a row of ${n}?</button><p style="margin-top:12px"></p>`;
+  $("#erd-out button").onclick = () => { T[n][1].forEach(x => $(`[data-t="${x}"]`).classList.add("gone")); $("#erd-out p:last-child").textContent = T[n][2]; };
+}
+$$("button", erd).forEach(b => b.onclick = () => table(b.dataset.t)); table("projects");
+
+// permissions: [text, relations, rule(role, relation), error, file]
+const adm = r => r !== "member", own = (r, x) => adm(r) || x === "mine";
+const REL = { mine: "I created it", assigned: "It is assigned to me", none: "It belongs to somebody else", self: "It is my own role", other: "It is the role of somebody else" };
+const P = [
+  ["see projects, tasks and comments", [], () => true, "", "app/api/deps.py (you only need to be logged in)"],
+  ["create a project", [], adm, "Only admins can create projects", "ProjectService.create"],
+  ["update or delete a project", ["mine", "none"], own, "You do not have permission to manage this project", "ProjectService.check_can_manage"],
+  ["create a task or a comment", [], () => true, "", "app/api/deps.py (you only need to be logged in)"],
+  ["edit or move a task", ["mine", "assigned", "none"], (r, x) => own(r, x) || x === "assigned", "You cannot edit this task", "TaskService.check_can_edit"],
+  ["delete a task", ["mine", "assigned", "none"], own, "You cannot delete this task", "TaskService.check_can_delete"],
+  ["edit a comment", ["mine", "none"], own, "You can only edit your own comments", "CommentService.update"],
+  ["delete a comment", ["mine", "none"], own, "You can only delete your own comments", "CommentService.delete"],
+  ["change the role of a user", ["other", "self"], (r, x) => r === "super" && x === "other", "Super admin privileges required", "require_super_admin in app/api/deps.py"],
+];
+const act = $("#pm-act"), rel = $("#pm-rel"), role = $("#pm-role");
+act.innerHTML = P.map((p, i) => `<option value="${i}">${p[0]}</option>`).join("");
+function perm() {
+  const p = P[act.value], ok = p[2](role.value, rel.value), v = $("#pm-v");
+  const self = role.value === "super" && rel.value === "self" && act.value === "8";
+  v.className = "verdict " + (ok ? "yes" : "no");
+  v.innerHTML = ok ? `<b>Allowed</b>Checked in: <code>${p[4]}</code>` : self ? `<b>400: You cannot change your own role</b>Checked in: <code>UserService.change_role</code>` : `<b>403: ${p[3]}</b>Checked in: <code>${p[4]}</code>`;
+}
+act.onchange = () => { const r = P[act.value][1]; $("#pm-rel-w").hidden = !r.length; rel.innerHTML = r.map(x => `<option value="${x}">${REL[x]}</option>`).join(""); perm(); };
+role.onchange = rel.onchange = perm; act.value = "5"; act.onchange(); rel.value = "assigned"; perm();
+
+// url table
+const rows = $$("#url-t tbody tr"); let method = "All";
+function urls() {
+  const q = $("#url-q").value.trim().toLowerCase(); let n = 0;
+  rows.forEach(r => { const on = (method === "All" || r.dataset.m === method) && r.textContent.toLowerCase().includes(q); r.hidden = !on; if (on) n++; });
+  $("#url-n").textContent = n ? `${n} URLs shown` : "No URL matches. Try a shorter word.";
+}
+$("#url-q").oninput = urls; chips($("#url-m"), ["All", "GET", "POST", "PUT", "DELETE"], m => { method = m; urls(); });
+})();
+</script></body></html>

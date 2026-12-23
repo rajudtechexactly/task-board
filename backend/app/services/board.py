@@ -5,10 +5,8 @@ from app.models.task import TaskStatus
 from app.repositories.board import BoardRepository
 from app.repositories.project import ProjectRepository
 from app.repositories.task import TaskRepository
-from app.schemas.board import BoardColumn, BoardOut
-from app.schemas.task import TaskOut
 
-# Maps the kanban columns to their underlying task status.
+# Which task status belongs to which column name.
 COLUMN_STATUS = {
     "Todo": TaskStatus.TODO,
     "In Progress": TaskStatus.IN_PROGRESS,
@@ -18,47 +16,44 @@ COLUMN_STATUS = {
 
 class BoardService:
     def __init__(self, db: Session):
-        self.db = db
         self.boards = BoardRepository(db)
         self.projects = ProjectRepository(db)
         self.tasks = TaskRepository(db)
 
-    def get_board(self, project_id: int) -> BoardOut:
+    def get_board(self, project_id: int) -> dict:
         project = self.projects.get(project_id)
-        if not project:
+        if project is None:
             raise NotFoundException("Project not found")
 
         boards = self.boards.list_by_project(project_id)
-        if not boards:
-            boards = self.boards.create_default_boards(project_id)
+        if not boards:  # a project without columns: create them now
+            self.boards.create_default_boards(project_id)
+            boards = self.boards.list_by_project(project_id)
 
-        tasks = self.tasks.list_by_project(project_id)
-        tasks_by_status: dict[TaskStatus, list] = {
-            TaskStatus.TODO: [],
-            TaskStatus.IN_PROGRESS: [],
-            TaskStatus.DONE: [],
-        }
-        for task in tasks:
-            tasks_by_status.setdefault(task.status, []).append(task)
+        all_tasks = self.tasks.list_by_project(project_id)
 
+        # Put every task into the column that matches its status.
         columns = []
         for board in boards:
             status = COLUMN_STATUS.get(board.name, TaskStatus.TODO)
-            column_tasks = sorted(
-                tasks_by_status.get(status, []), key=lambda t: t.position
-            )
+
+            column_tasks = []
+            for task in all_tasks:
+                if task.status == status:
+                    column_tasks.append(task)
+
             columns.append(
-                BoardColumn(
-                    id=board.id,
-                    name=board.name,
-                    status=status.value,
-                    position=board.position,
-                    tasks=[TaskOut.model_validate(t) for t in column_tasks],
-                )
+                {
+                    "id": board.id,
+                    "name": board.name,
+                    "status": status,
+                    "position": board.position,
+                    "tasks": column_tasks,
+                }
             )
 
-        return BoardOut(
-            project_id=project.id,
-            project_name=project.name,
-            columns=columns,
-        )
+        return {
+            "project_id": project.id,
+            "project_name": project.name,
+            "columns": columns,
+        }

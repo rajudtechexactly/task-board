@@ -1,5 +1,3 @@
-from typing import List, Optional, Tuple
-
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import (
@@ -14,8 +12,9 @@ from app.repositories.activity_log import ActivityLogRepository
 from app.repositories.project import ProjectRepository
 from app.repositories.task import TaskRepository
 from app.repositories.user import UserRepository
-from app.schemas.task import TaskCreate, TaskUpdate
+from app.schemas.task import TaskCreate, TaskMove, TaskUpdate
 
+# Nice names of the statuses for the activity log.
 STATUS_LABELS = {
     TaskStatus.TODO: "Todo",
     TaskStatus.IN_PROGRESS: "In Progress",
@@ -25,163 +24,145 @@ STATUS_LABELS = {
 
 class TaskService:
     def __init__(self, db: Session):
-        self.db = db
         self.tasks = TaskRepository(db)
         self.projects = ProjectRepository(db)
         self.users = UserRepository(db)
         self.activities = ActivityLogRepository(db)
 
+    # ---------- What the routes call ----------
+
     def list(
         self,
         page: int,
         size: int,
-        project_id: Optional[int] = None,
-        status: Optional[TaskStatus] = None,
-        assigned_to: Optional[int] = None,
-        search: Optional[str] = None,
-    ) -> Tuple[List[Task], int]:
-        skip = (page - 1) * size
-        return self.tasks.list_paginated(
-            skip=skip,
-            limit=size,
-            project_id=project_id,
-            status=status,
-            assigned_to=assigned_to,
-            search=search,
-        )
+        project_id: int | None,
+        status: TaskStatus | None,
+        assigned_to: int | None,
+        search: str | None,
+    ) -> dict:
+        return self.tasks.list(page, size, project_id, status, assigned_to, search)
 
     def get(self, task_id: int) -> Task:
-        task = self.tasks.get_with_relations(task_id)
-        if not task:
+        task = self.tasks.get(task_id)
+        if task is None:
             raise NotFoundException("Task not found")
         return task
 
     def create(self, data: TaskCreate, current_user: User) -> Task:
-        project = self.projects.get(data.project_id)
-        if not project:
+        if self.projects.get(data.project_id) is None:
             raise NotFoundException("Project not found")
-
-        if data.assigned_to is not None and not self.users.get(data.assigned_to):
-            raise BadRequestException("Assigned user does not exist")
-
-        status = data.status or TaskStatus.TODO
-        position = self.tasks.max_position(data.project_id, status) + 1
+        self.check_assigned_user_exists(data.assigned_to)
 
         task = Task(
             project_id=data.project_id,
             title=data.title,
             description=data.description,
-            status=status,
+            status=data.status,
             priority=data.priority,
             due_date=data.due_date,
             assigned_to=data.assigned_to,
             created_by=current_user.id,
-            position=position,
+            position=self.tasks.next_position(data.project_id, data.status),
         )
-        task = self.tasks.create(task)
-        self.activities.log(
-            user_id=current_user.id,
-            action=f"{current_user.name} created task '{task.title}'",
-            project_id=task.project_id,
-            task_id=task.id,
-        )
-        return self.tasks.get_with_relations(task.id)
+        self.tasks.create(task)
+
+        self.save_history(task, current_user, f"created task '{task.title}'")
+        return task
 
     def update(self, task_id: int, data: TaskUpdate, current_user: User) -> Task:
         task = self.get(task_id)
-        self._ensure_can_edit(task, current_user)
+        self.check_can_edit(task, current_user)
+        self.check_assigned_user_exists(data.assigned_to)
 
-        if data.assigned_to is not None and not self.users.get(data.assigned_to):
-            raise BadRequestException("Assigned user does not exist")
+        # exclude_unset=True keeps only the fields the user really sent.
+        # Example: {"title": "New title"} -> the other fields are not touched.
+        changes = data.model_dump(exclude_unset=True)
 
-        fields = data.model_dump(exclude_unset=True)
-        status_changed = "status" in fields and fields["status"] != task.status
-
-        for key, value in fields.items():
-            setattr(task, key, value)
-
+        status_changed = "status" in changes and changes["status"] != task.status
         if status_changed:
-            task.position = (
-                self.tasks.max_position(task.project_id, task.status) + 1
+            # The task goes to the bottom of its new column.
+            task.position = self.tasks.next_position(
+                task.project_id, changes["status"]
             )
 
-        task = self.tasks.update(task)
+        # setattr(task, "title", "New") is the same as task.title = "New"
+        for field, value in changes.items():
+            setattr(task, field, value)
+        self.tasks.update(task)
 
         if status_changed:
-            self.activities.log(
-                user_id=current_user.id,
-                action=(
-                    f"{current_user.name} moved task '{task.title}' "
-                    f"to {STATUS_LABELS.get(task.status, task.status)}"
-                ),
-                project_id=task.project_id,
-                task_id=task.id,
-            )
+            self.save_move_history(task, current_user)
         else:
-            self.activities.log(
-                user_id=current_user.id,
-                action=f"{current_user.name} updated task '{task.title}'",
-                project_id=task.project_id,
-                task_id=task.id,
-            )
-        return self.tasks.get_with_relations(task.id)
+            self.save_history(task, current_user, f"updated task '{task.title}'")
+        return task
 
     def change_status(
-        self, task_id: int, status: TaskStatus, current_user: User
+        self, task_id: int, new_status: TaskStatus, current_user: User
     ) -> Task:
         task = self.get(task_id)
-        self._ensure_can_edit(task, current_user)
-        if task.status != status:
-            task.status = status
-            task.position = self.tasks.max_position(task.project_id, status) + 1
-            task = self.tasks.update(task)
-            self.activities.log(
-                user_id=current_user.id,
-                action=(
-                    f"{current_user.name} moved task '{task.title}' "
-                    f"to {STATUS_LABELS.get(status, status)}"
-                ),
-                project_id=task.project_id,
-                task_id=task.id,
-            )
-        return self.tasks.get_with_relations(task.id)
+        self.check_can_edit(task, current_user)
 
-    def move(
-        self, task_id: int, status: TaskStatus, position: int, current_user: User
-    ) -> Task:
-        task = self.get(task_id)
-        self._ensure_can_edit(task, current_user)
-        status_changed = task.status != status
-        task.status = status
-        task.position = position
-        task = self.tasks.update(task)
+        if task.status == new_status:
+            return task  # nothing to change
+
+        task.position = self.tasks.next_position(task.project_id, new_status)
+        task.status = new_status
+        self.tasks.update(task)
+
+        self.save_move_history(task, current_user)
+        return task
+
+    def move(self, data: TaskMove, current_user: User) -> Task:
+        """Called when the user drops a card somewhere on the board."""
+        task = self.get(data.task_id)
+        self.check_can_edit(task, current_user)
+
+        status_changed = task.status != data.status
+        task.status = data.status
+        task.position = data.position
+        self.tasks.update(task)
+
+        # Moving a card up or down in the same column is not worth a history line.
         if status_changed:
-            self.activities.log(
-                user_id=current_user.id,
-                action=(
-                    f"{current_user.name} moved task '{task.title}' "
-                    f"to {STATUS_LABELS.get(status, status)}"
-                ),
-                project_id=task.project_id,
-                task_id=task.id,
-            )
-        return self.tasks.get_with_relations(task.id)
+            self.save_move_history(task, current_user)
+        return task
 
     def delete(self, task_id: int, current_user: User) -> None:
         task = self.get(task_id)
-        self._ensure_can_manage(task, current_user)
+        self.check_can_delete(task, current_user)
         self.tasks.delete(task)
 
-    def _ensure_can_edit(self, task: Task, user: User) -> None:
-        # Admins, the creator, or the assignee may edit a task.
+    # ---------- Checks used by the functions above ----------
+
+    def check_can_edit(self, task: Task, user: User) -> None:
+        """Admins, the creator and the assigned person may edit a task."""
         if is_admin(user):
             return
         if task.created_by == user.id or task.assigned_to == user.id:
             return
         raise ForbiddenException("You cannot edit this task")
 
-    def _ensure_can_manage(self, task: Task, user: User) -> None:
-        # Only admins or the creator may delete a task.
+    def check_can_delete(self, task: Task, user: User) -> None:
+        """Only admins and the creator may delete a task."""
         if is_admin(user) or task.created_by == user.id:
             return
         raise ForbiddenException("You cannot delete this task")
+
+    def check_assigned_user_exists(self, user_id: int | None) -> None:
+        """A task can have no assigned user, but it can not have a fake one."""
+        if user_id is not None and self.users.get(user_id) is None:
+            raise BadRequestException("Assigned user does not exist")
+
+    # ---------- History ----------
+
+    def save_history(self, task: Task, user: User, text: str) -> None:
+        self.activities.log(
+            user_id=user.id,
+            action=f"{user.name} {text}",
+            project_id=task.project_id,
+            task_id=task.id,
+        )
+
+    def save_move_history(self, task: Task, user: User) -> None:
+        label = STATUS_LABELS[task.status]
+        self.save_history(task, user, f"moved task '{task.title}' to {label}")

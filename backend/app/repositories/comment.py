@@ -1,39 +1,15 @@
-from typing import List, Tuple
-
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session, joinedload
-
 from app.models.comment import Comment
 from app.repositories.base import BaseRepository
+from app.utils.pagination import paginate
 
 
-class CommentRepository(BaseRepository[Comment]):
-    def __init__(self, db: Session):
-        super().__init__(Comment, db)
+class CommentRepository(BaseRepository):
+    model = Comment
 
-    def list_by_task(
-        self, task_id: int, skip: int = 0, limit: int = 50
-    ) -> Tuple[List[Comment], int]:
-        base = select(Comment).where(Comment.task_id == task_id)
-        total = (
-            self.db.scalar(
-                select(func.count()).select_from(Comment).where(Comment.task_id == task_id)
-            )
-            or 0
+    def list_by_task(self, task_id: int, page: int, size: int) -> dict:
+        query = (
+            self.db.query(Comment)
+            .filter(Comment.task_id == task_id)
+            .order_by(Comment.created_at)  # oldest first, like a chat
         )
-        stmt = (
-            base.options(joinedload(Comment.user))
-            .order_by(Comment.created_at.asc())
-            .offset(skip)
-            .limit(limit)
-        )
-        items = list(self.db.scalars(stmt).all())
-        return items, total
-
-    def get_with_user(self, id: int):
-        stmt = (
-            select(Comment)
-            .options(joinedload(Comment.user))
-            .where(Comment.id == id)
-        )
-        return self.db.scalars(stmt).first()
+        return paginate(query, page, size)

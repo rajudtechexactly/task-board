@@ -1,9 +1,7 @@
 import enum
-from datetime import datetime
-from typing import List, Optional
 
-from sqlalchemy import Enum, ForeignKey, Integer, String, Text, DateTime
-from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy import Column, DateTime, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import relationship
 
 from app.database.base import Base, TimestampMixin
 
@@ -24,44 +22,37 @@ class TaskPriority(str, enum.Enum):
 class Task(Base, TimestampMixin):
     __tablename__ = "tasks"
 
-    id: Mapped[int] = mapped_column(primary_key=True, index=True)
-    project_id: Mapped[int] = mapped_column(
-        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    id = Column(Integer, primary_key=True, index=True)
+    project_id = Column(
+        Integer,
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
-    title: Mapped[str] = mapped_column(String(255), nullable=False)
-    description: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    status: Mapped[TaskStatus] = mapped_column(
+    title = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    status = Column(
         Enum(TaskStatus, name="task_status"),
         default=TaskStatus.TODO,
         nullable=False,
         index=True,
     )
-    priority: Mapped[TaskPriority] = mapped_column(
+    priority = Column(
         Enum(TaskPriority, name="task_priority"),
         default=TaskPriority.MEDIUM,
         nullable=False,
     )
-    due_date: Mapped[Optional[datetime]] = mapped_column(
-        DateTime(timezone=True), nullable=True
+    due_date = Column(DateTime(timezone=True), nullable=True)
+    assigned_to = Column(
+        Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )
-    assigned_to: Mapped[Optional[int]] = mapped_column(
-        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    created_by = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
-    created_by: Mapped[int] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
-    )
-    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    # Order of the card inside its board column. 0 = top.
+    position = Column(Integer, default=0, nullable=False)
 
-    project: Mapped["Project"] = relationship(back_populates="tasks")
-    creator: Mapped["User"] = relationship(
-        back_populates="created_tasks", foreign_keys=[created_by]
-    )
-    assignee: Mapped[Optional["User"]] = relationship(
-        back_populates="assigned_tasks", foreign_keys=[assigned_to]
-    )
-    comments: Mapped[List["Comment"]] = relationship(
-        back_populates="task", cascade="all, delete-orphan"
-    )
-    activities: Mapped[List["ActivityLog"]] = relationship(
-        back_populates="task", cascade="all, delete-orphan"
-    )
+    # A task points to the users table twice (creator and assignee), so we must
+    # tell SQLAlchemy which column belongs to which relationship.
+    creator = relationship("User", foreign_keys=[created_by], lazy="joined")
+    assignee = relationship("User", foreign_keys=[assigned_to], lazy="joined")

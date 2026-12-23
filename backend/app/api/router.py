@@ -1,3 +1,4 @@
+"""Collects all the route files into one router. main.py connects it to the app."""
 from fastapi import APIRouter
 
 from app.api.routes import auth, board, comments, projects, tasks, users

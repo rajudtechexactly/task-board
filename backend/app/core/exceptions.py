@@ -1,33 +1,43 @@
-from fastapi import HTTPException, status
+"""Our own errors, one class for each kind of problem.
+
+When a service writes `raise NotFoundException("Task not found")`, the code
+stops there and FastAPI sends this to the user:
+
+    status 404   {"detail": "Task not found"}
+"""
+from fastapi import HTTPException
 
 
-class AppException(HTTPException):
-    """Base application exception."""
+class BadRequestException(HTTPException):
+    """400: the request does not make sense."""
 
-    def __init__(self, detail: str, status_code: int = status.HTTP_400_BAD_REQUEST):
-        super().__init__(status_code=status_code, detail=detail)
-
-
-class NotFoundException(AppException):
-    def __init__(self, detail: str = "Resource not found"):
-        super().__init__(detail=detail, status_code=status.HTTP_404_NOT_FOUND)
+    def __init__(self, detail: str):
+        super().__init__(status_code=400, detail=detail)
 
 
-class UnauthorizedException(AppException):
-    def __init__(self, detail: str = "Not authenticated"):
-        super().__init__(detail=detail, status_code=status.HTTP_401_UNAUTHORIZED)
+class UnauthorizedException(HTTPException):
+    """401: we do not know who you are (not logged in)."""
+
+    def __init__(self, detail: str):
+        super().__init__(status_code=401, detail=detail)
 
 
-class ForbiddenException(AppException):
-    def __init__(self, detail: str = "You do not have permission to perform this action"):
-        super().__init__(detail=detail, status_code=status.HTTP_403_FORBIDDEN)
+class ForbiddenException(HTTPException):
+    """403: we know who you are, but you are not allowed to do this."""
+
+    def __init__(self, detail: str):
+        super().__init__(status_code=403, detail=detail)
 
 
-class ConflictException(AppException):
-    def __init__(self, detail: str = "Resource already exists"):
-        super().__init__(detail=detail, status_code=status.HTTP_409_CONFLICT)
+class NotFoundException(HTTPException):
+    """404: the thing you asked for does not exist."""
+
+    def __init__(self, detail: str):
+        super().__init__(status_code=404, detail=detail)
 
 
-class BadRequestException(AppException):
-    def __init__(self, detail: str = "Bad request"):
-        super().__init__(detail=detail, status_code=status.HTTP_400_BAD_REQUEST)
+class ConflictException(HTTPException):
+    """409: it already exists (for example, the email is already used)."""
+
+    def __init__(self, detail: str):
+        super().__init__(status_code=409, detail=detail)

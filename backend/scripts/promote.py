@@ -13,12 +13,17 @@ from app.repositories.user import UserRepository
 
 
 def run() -> None:
+    # sys.argv is the list of words typed in the terminal.
+    # sys.argv[0] is the script itself, sys.argv[1] is the first word after it.
     if len(sys.argv) < 2:
         print("Usage: python -m scripts.promote <email> [role]")
         raise SystemExit(1)
 
     email = sys.argv[1]
-    role_str = (sys.argv[2] if len(sys.argv) > 2 else "super_admin").lower()
+    role_str = "super_admin"
+    if len(sys.argv) > 2:
+        role_str = sys.argv[2].lower()
+
     try:
         role = UserRole(role_str)
     except ValueError:

@@ -7,6 +7,8 @@ collaborate through comments, and track everything with an activity log.
 Built with **FastAPI + PostgreSQL** (backend) and **React + TypeScript + Tailwind**
 (frontend), following clean architecture (repository + service layers).
 
+**New to Python or FastAPI?** Open `backend/BACKEND_GUIDE.html` in your browser.
+
 ---
 
 ## Features
@@ -44,10 +46,12 @@ task-board/
 │   │   ├── api/            # routes + dependencies (auth, projects, tasks, board, comments, users)
 │   │   ├── core/           # config, security (JWT/bcrypt), exceptions
 │   │   ├── database/       # SQLAlchemy base, session
+│   │   ├── middleware/     # CORS setup
 │   │   ├── models/         # ORM models
 │   │   ├── repositories/   # data-access layer (Repository pattern)
 │   │   ├── schemas/        # Pydantic schemas
 │   │   ├── services/       # business logic (Service layer)
+│   │   ├── utils/          # pagination helper
 │   │   └── main.py         # FastAPI app
 │   ├── alembic/            # database migrations
 │   ├── scripts/seed.py     # optional demo data

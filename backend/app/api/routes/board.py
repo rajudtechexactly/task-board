@@ -1,16 +1,18 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
+from sqlalchemy.orm import Session
 
-from app.api.deps import CurrentUser, DbSession
+from app.api.deps import get_current_user, get_db
+from app.models.user import User
 from app.schemas.task import TaskMove, TaskOut
 from app.services.task import TaskService
 
 router = APIRouter(prefix="/board", tags=["Board"])
 
 
-@router.put("/task/move", response_model=TaskOut, summary="Move a task on the board")
+@router.put("/task/move", response_model=TaskOut)
 def move_task(
-    data: TaskMove, db: DbSession, current_user: CurrentUser
-) -> TaskOut:
-    return TaskService(db).move(
-        data.task_id, data.status, data.position, current_user
-    )
+    data: TaskMove,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    return TaskService(db).move(data, current_user)

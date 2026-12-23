@@ -1,6 +1,6 @@
 """Seed (or ensure) a super admin user.
 
-Idempotent: if the user already exists it is promoted to SUPER_ADMIN
+Safe to run many times: if the user already exists it is promoted to SUPER_ADMIN
 (its password is left untouched); otherwise a new super admin is created.
 
 Credentials come from settings / environment, with optional CLI overrides:
@@ -24,9 +24,20 @@ DEFAULT_EMAIL = "admin@pms.com"
 
 
 def run() -> None:
-    email = (sys.argv[1] if len(sys.argv) > 1 else settings.SUPER_ADMIN_EMAIL) or DEFAULT_EMAIL
-    password = sys.argv[2] if len(sys.argv) > 2 else settings.SUPER_ADMIN_PASSWORD
-    name = sys.argv[3] if len(sys.argv) > 3 else settings.SUPER_ADMIN_NAME
+    email = settings.SUPER_ADMIN_EMAIL
+    password = settings.SUPER_ADMIN_PASSWORD
+    name = settings.SUPER_ADMIN_NAME
+
+    # Words typed in the terminal win over the values from .env
+    if len(sys.argv) > 1:
+        email = sys.argv[1]
+    if len(sys.argv) > 2:
+        password = sys.argv[2]
+    if len(sys.argv) > 3:
+        name = sys.argv[3]
+
+    if email == "":
+        email = DEFAULT_EMAIL
 
     email = email.strip().lower()
 
